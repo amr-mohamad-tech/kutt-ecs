@@ -1,25 +1,26 @@
-# specify node.js image
-FROM node:22-alpine
+# Stage 1: Build Stage 
+FROM node:22-alpine AS build
 
-# use production node environment by default
-ENV NODE_ENV=production
-
-# set working directory.
 WORKDIR /kutt
 
-# download dependencies while using Docker's caching
 RUN --mount=type=bind,source=package.json,target=package.json \
     --mount=type=bind,source=package-lock.json,target=package-lock.json \
     --mount=type=cache,target=/root/.npm \
-    npm ci --omit=dev
+    npm ci --omit=dev 
 
-RUN mkdir -p /var/lib/kutt
-
-# copy the rest of source files into the image
 COPY . .
 
-# expose the port that the app listens on
+# Stage 2: Production Stage
+FROM node:22-alpine AS production
+
+RUN addgroup -g 1001 kuttgroup && adduser -u 1001 -G kuttgroup -D kuttuser
+
+WORKDIR /kutt
+
+COPY --chown=kuttuser:kuttgroup --from=build /kutt /kutt
+
 EXPOSE 3000
 
-# intialize database and run the app
+USER kuttuser
+
 CMD npm run migrate && npm start
